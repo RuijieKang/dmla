@@ -52,7 +52,7 @@ bash -c 'sed -i "s|http://mirrors.aliyun.com|http://archive.ubuntu.com|g" /etc/a
 
 1. 将 apt 源换回 Ubuntu 官方源，安装并启动 sshd。
 2. 安装固定版本的 Node，并校验 SHA256。
-3. 拉取 fork 的 `main` 分支最新代码，安装 local-server 依赖。
+3. 拉取 fork 默认分支（`develop`）的最新代码，安装 local-server 依赖。
 4. 预热 PyTorch（local-server 的导入检测限时 10 秒，冷启动可能超时）。
 5. 以 Native 模式启动 local-server，日志写入 `/root/server.log`。
 
@@ -106,7 +106,7 @@ Network volume 单独计费，且 Pod 只能部署在该卷所在的数据中心
 
 ## 四、更新 local-server
 
-启动命令每次都会拉取 `main`，因此将改动推送到 fork 后，重新部署 Pod 即可生效。
+启动命令每次都会拉取默认分支 `develop`，因此将改动推送到该分支后，重新部署 Pod 即可生效。
 
 ## 五、故障排查
 
@@ -140,4 +140,4 @@ nohup node src/index.js > /root/server.log 2>&1 &
 - 基础镜像使用上游的可变标签 `:gpu`，上游更新后行为可能变化。
 - 所有运行共享同一个 Pod 的文件系统和 GPU，没有逐次隔离，仅适合单人使用。
 
-如需更快、更稳定的启动，应将 Node 和 local-server 固化到自建镜像。
+如需更快、更稳定的启动，使用自建的 Pod 镜像，见 [runpod-pod-image.md](runpod-pod-image.md)。
