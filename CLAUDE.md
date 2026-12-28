@@ -39,6 +39,20 @@
 - **服务管理优先：** 优先使用服务自带的停止命令（如 `npm run stop`）而非直接 kill 进程。
 - **检查影响范围：** 执行任何进程终止命令前，先用 `ps aux | grep <pattern>` 确认匹配到的进程列表，确保不会误杀。
 
+## Agent skills
+
+### Issue tracker
+
+Issues and specs are tracked as GitHub Issues (repo `RuijieKang/dmla`), via the `gh` CLI. See `docs/agents/issue-tracker.md`.
+
+### Triage labels
+
+Uses the default five canonical triage labels (`needs-triage`/`needs-info`/`ready-for-agent`/`ready-for-human`/`wontfix`). See `docs/agents/triage-labels.md`.
+
+### Domain docs
+
+Multi-context layout: root `GLOSSARY-MAP.md` points to per-package `GLOSSARY.md` files (`packages/cli`, `packages/install`, `local-server`). See `docs/agents/domain.md`.
+
 ## 开发规范
 
 ### CLI 包开发规则
