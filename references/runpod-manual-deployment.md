@@ -13,9 +13,9 @@
 
 ## 一、首次配置（只做一次）
 
-### 1. 添加 SSH 公钥
+### 1. 准备 SSH 公钥
 
-将本机公钥添加到 RunPod 控制台 Settings 的 SSH 公钥中。必须在创建 Pod **之前**完成：
+在本机执行，复制输出的公钥，下一步会写入启动命令：
 
 ```bash
 [ -f ~/.ssh/id_ed25519 ] || ssh-keygen -t ed25519
@@ -39,8 +39,10 @@ cat ~/.ssh/id_ed25519.pub
 
 Container start command：
 
+将命令中的 `<你的公钥>` 替换为第 1 步输出的整行内容（以 `ssh-ed25519` 开头），保留两侧双引号。不要依赖 RunPod 的 `$PUBLIC_KEY` 变量：实测使用本镜像时公钥未能写入容器。
+
 ```bash
-bash -c 'sed -i "s|http://mirrors.aliyun.com|http://archive.ubuntu.com|g" /etc/apt/sources.list; apt-get update; DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends openssh-server git ca-certificates; mkdir -p ~/.ssh; chmod 700 ~/.ssh; echo "$PUBLIC_KEY" >> ~/.ssh/authorized_keys; chmod 600 ~/.ssh/authorized_keys; service ssh start; ( set -e; curl -fsSL https://nodejs.org/dist/v22.24.0/node-v22.24.0-linux-x64.tar.gz -o /tmp/node.tgz; echo "041b90ba23e6cdf953295aa9eb437e4eba1e161eb492d52b63c1860ae428a463  /tmp/node.tgz" | sha256sum -c; tar -xzf /tmp/node.tgz -C /usr/local --strip-components=1; rm -rf /opt/dmla; git clone --depth 1 --filter=blob:none --sparse https://github.com/RuijieKang/dmla.git /opt/dmla; cd /opt/dmla; git sparse-checkout set local-server; cd local-server; npm install --no-save --omit=dev chalk@5; python3 -c "import torch; print(torch.cuda.is_available())"; export DMLA_MODE=native PORT=3001 DMLA_DATA_PATH=/data; exec node src/index.js ) > /root/server.log 2>&1 & sleep infinity'
+bash -c 'sed -i "s|http://mirrors.aliyun.com|http://archive.ubuntu.com|g" /etc/apt/sources.list; apt-get update; DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends openssh-server git ca-certificates; mkdir -p ~/.ssh; chmod 700 ~/.ssh; echo "<你的公钥>" >> ~/.ssh/authorized_keys; chmod 600 ~/.ssh/authorized_keys; service ssh start; ( set -e; curl -fsSL https://nodejs.org/dist/v22.24.0/node-v22.24.0-linux-x64.tar.gz -o /tmp/node.tgz; echo "041b90ba23e6cdf953295aa9eb437e4eba1e161eb492d52b63c1860ae428a463  /tmp/node.tgz" | sha256sum -c; tar -xzf /tmp/node.tgz -C /usr/local --strip-components=1; rm -rf /opt/dmla; git clone --depth 1 --filter=blob:none --sparse https://github.com/RuijieKang/dmla.git /opt/dmla; cd /opt/dmla; git sparse-checkout set local-server; cd local-server; npm install --no-save --omit=dev chalk@5; python3 -c "import torch; print(torch.cuda.is_available())"; export DMLA_MODE=native PORT=3001 DMLA_DATA_PATH=/data; exec node src/index.js ) > /root/server.log 2>&1 & sleep infinity'
 ```
 
 该命令依次完成：
@@ -109,7 +111,7 @@ Network volume 单独计费，且 Pod 只能部署在该卷所在的数据中心
 
 | 现象 | 处理 |
 |------|------|
-| SSH 提示输入 root 密码 | 容器没有 root 密码，说明公钥未写入。通过 Web Terminal 将公钥追加到 `~/.ssh/authorized_keys`，或添加公钥后重新部署 |
+| SSH 提示输入 root 密码 | 容器没有 root 密码，说明公钥未写入或不匹配。检查模板启动命令中的公钥是否已替换且完整；当前 Pod 可通过 Web Terminal 将公钥追加到 `~/.ssh/authorized_keys` |
 | SSH 连接被拒绝 | 等待 sshd 安装完成，并确认已暴露 TCP 22 |
 | Pod 反复重启 | 启动命令未生效，检查是否完整粘贴（含首尾单引号） |
 | 隧道提示 `channel ... open failed: connect failed` | local-server 尚未就绪或启动失败，查看日志 |

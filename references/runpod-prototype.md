@@ -13,7 +13,7 @@
 
 ## 1. 准备 SSH 公钥
 
-在本机执行，将输出添加到 RunPod 控制台 Settings 的 SSH 公钥中（已配置则跳过）。务必在创建 Pod **之前**完成，之后添加的公钥不会自动写入已有的 Pod：
+在本机执行，复制输出的公钥，下一步会写入启动命令：
 
 ```bash
 [ -f ~/.ssh/id_ed25519 ] || ssh-keygen -t ed25519
@@ -34,10 +34,10 @@ cat ~/.ssh/id_ed25519.pub
 | Expose HTTP ports | 留空 |
 | Expose TCP ports | `22` |
 
-Container start command（镜像默认命令执行完检查就退出，必须覆盖）：
+Container start command（镜像默认命令执行完检查就退出，必须覆盖）。将命令中的 `<你的公钥>` 替换为第 1 步输出的整行内容（以 `ssh-ed25519` 开头），保留两侧双引号。不要依赖 RunPod 的 `$PUBLIC_KEY` 变量：实测使用本镜像时公钥未能写入容器。
 
 ```bash
-bash -c 'sed -i "s|http://mirrors.aliyun.com|http://archive.ubuntu.com|g" /etc/apt/sources.list; apt-get update; DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends openssh-server git ca-certificates; mkdir -p ~/.ssh; chmod 700 ~/.ssh; echo "$PUBLIC_KEY" >> ~/.ssh/authorized_keys; chmod 600 ~/.ssh/authorized_keys; service ssh start; sleep infinity'
+bash -c 'sed -i "s|http://mirrors.aliyun.com|http://archive.ubuntu.com|g" /etc/apt/sources.list; apt-get update; DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends openssh-server git ca-certificates; mkdir -p ~/.ssh; chmod 700 ~/.ssh; echo "<你的公钥>" >> ~/.ssh/authorized_keys; chmod 600 ~/.ssh/authorized_keys; service ssh start; sleep infinity'
 ```
 
 首次启动需拉取约 11 GB（压缩后）的镜像。
@@ -50,7 +50,7 @@ bash -c 'sed -i "s|http://mirrors.aliyun.com|http://archive.ubuntu.com|g" /etc/a
 ssh root@<POD_IP> -p <SSH_PORT> -i ~/.ssh/id_ed25519
 ```
 
-**若提示输入 root 密码**：容器没有 root 密码，出现该提示说明公钥未被接受，通常是公钥在创建 Pod 之后才添加到 RunPod。打开 Pod 的 Web Terminal，写入本机公钥（第 1 步 `cat` 的输出），然后重新登录：
+**若提示输入 root 密码**：容器没有 root 密码，出现该提示说明公钥未被接受，通常是启动命令中的公钥未替换或不完整。打开 Pod 的 Web Terminal，写入本机公钥（第 1 步 `cat` 的输出），然后重新登录：
 
 ```bash
 mkdir -p ~/.ssh && chmod 700 ~/.ssh
