@@ -7,6 +7,11 @@
 #
 # 构建命令: docker build -t dmla-sandbox:gpu . -f local-server/Dockerfile.sandbox
 #
+# 本文件包含两个构建目标:
+#   - sandbox（默认）: 沙箱镜像，由宿主机上的 local-server 按次启动容器
+#   - pod: Pod 镜像，在沙箱基础上内置 local-server（Native 模式）与 sshd，用于 RunPod 等云 GPU
+#     docker build --target pod -t dmla-pod:gpu . -f local-server/Dockerfile.sandbox
+#
 # CUDA 兼容性诊断:
 #   docker run --rm --gpus all dmla-sandbox:gpu python3 /workspace/cuda_compat_check.py
 #
@@ -16,7 +21,7 @@
 #   - H100/H200 (Hopper, sm_90)
 # ============================================
 
-FROM nvidia/cuda:13.0.0-cudnn-devel-ubuntu22.04
+FROM nvidia/cuda:13.0.0-cudnn-devel-ubuntu22.04 AS sandbox-base
 
 # 设置环境变量
 ENV DEBIAN_FRONTEND=noninteractive
@@ -30,10 +35,8 @@ ENV PYTHONPATH=/workspace
 ENV CUDA_HOME=/usr/local/cuda
 ENV LD_LIBRARY_PATH=/usr/local/cuda/lib64:$LD_LIBRARY_PATH
 
-# 替换为阿里云镜像源
-RUN sed -i 's|http://archive.ubuntu.com|http://mirrors.aliyun.com|g' /etc/apt/sources.list \
-    && sed -i 's|http://security.ubuntu.com|http://mirrors.aliyun.com|g' /etc/apt/sources.list \
-    && apt-get update && apt-get install -y \
+# 安装系统依赖与 Python 3.11
+RUN apt-get update && apt-get install -y \
     software-properties-common \
     curl \
     fonts-wqy-microhei \
@@ -57,11 +60,11 @@ RUN sed -i 's|http://archive.ubuntu.com|http://mirrors.aliyun.com|g' /etc/apt/so
     && ln -sf /usr/bin/python3.11 /usr/bin/python3 \
     && ln -sf /usr/bin/python3 /usr/bin/python
 
-# 升级 pip - 使用清华 PyPI 镜像
-RUN python3 -m pip install --no-cache-dir --upgrade pip setuptools wheel -i https://pypi.tuna.tsinghua.edu.cn/simple
+# 升级 pip
+RUN python3 -m pip install --no-cache-dir --upgrade pip setuptools wheel
 
-# 安装科学计算库 - 使用清华镜像
-RUN pip install --no-cache-dir -i https://pypi.tuna.tsinghua.edu.cn/simple \
+# 安装科学计算库
+RUN pip install --no-cache-dir \
     numpy \
     pandas \
     matplotlib \
@@ -84,7 +87,7 @@ RUN pip install --no-cache-dir \
 RUN pip install --no-cache-dir nvidia-dali-cuda130
 
 # 安装 HuggingFace Transformers 生态（LLM 预训练实验所需）
-RUN pip install --no-cache-dir -i https://pypi.tuna.tsinghua.edu.cn/simple \
+RUN pip install --no-cache-dir \
     transformers \
     tokenizers \
     datasets \
@@ -138,3 +141,49 @@ RUN mkdir -p /root/.config/matplotlib && \
 # 默认命令 - 运行 CUDA 兼容性检查
 # 实际代码执行时会被 sandbox.js 的 Cmd 参数覆盖
 CMD ["python3", "/workspace/cuda_compat_check.py"]
+
+# ============================================
+# Pod 镜像：沙箱 + local-server（Native 模式）+ sshd
+# ============================================
+FROM sandbox-base AS pod
+
+ARG NODE_VERSION=22.24.0
+ARG NODE_SHA256=041b90ba23e6cdf953295aa9eb437e4eba1e161eb492d52b63c1860ae428a463
+
+# 删除安装 sshd 时生成的主机密钥：公开镜像不能内置私钥，由启动脚本在每个 Pod 中重新生成
+RUN apt-get update && apt-get install -y --no-install-recommends openssh-server \
+    && rm -rf /var/lib/apt/lists/* /etc/ssh/ssh_host_* \
+    && printf "PasswordAuthentication no\nKbdInteractiveAuthentication no\nPermitRootLogin prohibit-password\n" > /etc/ssh/sshd_config.d/dmla.conf
+
+# 安装 Node（Ubuntu 22.04 自带版本过旧）
+RUN curl -fsSL "https://nodejs.org/dist/v${NODE_VERSION}/node-v${NODE_VERSION}-linux-x64.tar.gz" -o /tmp/node.tgz \
+    && echo "${NODE_SHA256}  /tmp/node.tgz" | sha256sum -c - \
+    && tar -xzf /tmp/node.tgz -C /usr/local --strip-components=1 \
+    && rm /tmp/node.tgz
+
+# 先安装依赖再复制源码，以便复用构建缓存
+WORKDIR /opt/dmla/local-server
+COPY local-server/package.json local-server/package-lock.json ./
+RUN npm ci --omit=dev && npm cache clean --force
+COPY local-server/src ./src
+COPY local-server/shared ./shared
+COPY local-server/pod/start.sh /usr/local/bin/dmla-pod-start
+RUN chmod +x /usr/local/bin/dmla-pod-start
+
+# local-server 无认证，仅监听回环地址，只能通过 SSH 隧道访问
+ENV DMLA_MODE=native
+ENV DMLA_HOST=127.0.0.1
+ENV PORT=3001
+ENV DMLA_DATA_PATH=/data
+
+# SSH 会话不继承镜像 ENV，写入 /etc/environment 供 PAM 加载
+RUN printf "CUDA_HOME=%s\nLD_LIBRARY_PATH=%s\nTORCH_HOME=%s\nDMLA_DATA_PATH=%s\n" \
+    "$CUDA_HOME" "$LD_LIBRARY_PATH" "$TORCH_HOME" "$DMLA_DATA_PATH" >> /etc/environment
+
+EXPOSE 22
+CMD ["dmla-pod-start"]
+
+# ============================================
+# 沙箱镜像（放在最后，作为默认构建目标）
+# ============================================
+FROM sandbox-base AS sandbox

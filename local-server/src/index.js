@@ -22,6 +22,8 @@ const isNativeMode = process.env.DMLA_MODE === 'native'
 
 export const app = express()
 const PORT = process.env.PORT || 3001
+// 监听地址：未设置时监听所有网卡；Pod 镜像设为 127.0.0.1，避免无认证的服务暴露到公网
+const HOST = process.env.DMLA_HOST || undefined
 
 // 日志函数
 function log(message) {
@@ -171,7 +173,7 @@ if (shouldStart) {
 
 // 启动服务函数
 function startServer() {
-  const server = app.listen(PORT, () => {
+  const server = app.listen(PORT, HOST, () => {
     log('Server started successfully')
     log(`API: http://localhost:${PORT}`)
     log(`Health: http://localhost:${PORT}/api/health`)

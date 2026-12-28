@@ -15,6 +15,7 @@
     "extract:shared": "node scripts/extract-shared-modules.js",
     "build:sandbox:gpu": "npm run extract:shared && docker build -t dmla-sandbox:gpu . -f local-server/Dockerfile.sandbox",
     "build:sandbox:cpu": "npm run extract:shared && docker build -t dmla-sandbox:cpu . -f local-server/Dockerfile.sandbox.cpu",
+    "build:pod:gpu": "npm run extract:shared && docker build --target pod -t dmla-pod:gpu . -f local-server/Dockerfile.sandbox",
     "build:sandbox:all": "npm run build:sandbox:gpu && npm run build:sandbox:cpu",
     "cdn:refresh": "node scripts/cdn-refresh.js",
     "format:md": "node scripts/format-markdown.js",
